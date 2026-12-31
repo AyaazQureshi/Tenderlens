@@ -1,0 +1,47 @@
+{
+  "name": "tendervault-backend",
+  "version": "1.0.0",
+  "description": "backend",
+  "main": "build/server.js",
+  "scripts": {
+    "start": "node build/server.js",
+    "dev": "nodemon --exec ts-node --ext ts src/server.ts",
+    "build": "tsc",
+    "lint": "eslint src/**/*.ts",
+    "lint-fix": "eslint src/**/*.ts --fix",
+    "test": "TS_NODE_TRANSPILE_ONLY=1 node --require ts-node/register --test --test-timeout=60000 src/v1/rag/__tests__/*.test.ts src/v1/__tests__/*.test.ts"
+  },
+  "keywords": [],
+  "license": "MIT",
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "bcrypt": "^5.1.1",
+    "cloudinary": "^1.41.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.3",
+    "express": "^4.18.2",
+    "express-rate-limit": "^6.7.0",
+    "helmet": "^6.0.1",
+    "jose": "^4.15.9",
+    "morgan": "^1.10.0",
+    "multer": "^2.1.1",
+    "multer-storage-cloudinary": "^4.0.0",
+    "nodemailer": "^6.9.1",
+    "openai": "^4.8.0",
+    "pdfjs-dist": "^5.6.205",
+    "prisma": "^5.22.0",
+    "zod": "^3.20.2"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/morgan": "^1.9.10",
+    "@types/multer": "^2.1.0",
+    "@types/node": "^25.5.0",
+    "eslint": "^8.29.0",
+    "nodemon": "^2.0.20",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}

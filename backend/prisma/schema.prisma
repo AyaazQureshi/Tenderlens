@@ -1,0 +1,346 @@
+
+generator client {
+    provider = "prisma-client-js"
+    // binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+    provider = "mongodb"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+    id               String         @id @default(auto()) @map("_id") @db.ObjectId
+    name             String?
+    email            String?        @unique
+    role             String?        @default("vendor")
+    bio              String?
+    image            String?
+    coverImage       String?
+    profileImage     String?
+    password         String?
+    document         String?
+    hasNotification  Boolean?
+    boughtTenders    Tender[]       @relation("boughtTenders")
+    ownedTenders     Tender[]       @relation("ownedTenders")
+    evaluatedTenders Tender[]       @relation("evaluatedTenders")
+    notifications    Notification[]
+    documentChecklists DocumentChecklist[]
+    bidCostScenarios BidCostScenario[]
+    questions        Question[]
+    answers          Answer[]
+    bidAsCompany     Bid[]          @relation("company")
+    bidAsVendor      Bid[]          @relation("vendor")
+    purchaseOrdersAsCompany PurchaseOrder[] @relation("poCompany")
+    purchaseOrdersAsVendor  PurchaseOrder[] @relation("poVendor")
+    eligibilityAssessments  EligibilityAssessment[]
+    createdAt        DateTime       @default(now())
+    updatedAt        DateTime       @updatedAt
+}
+
+model Bid {
+    id         String   @id @default(auto()) @map("_id") @db.ObjectId
+    tender     Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    company    User     @relation("company", fields: [companyId], references: [id], onDelete: Cascade)
+    vendor     User     @relation("vendor", fields: [vendorId], references: [id], onDelete: Cascade)
+    tenderId   String   @db.ObjectId
+    companyId  String   @db.ObjectId
+    vendorId   String   @db.ObjectId
+    status     String
+    amount     Float
+    message    String?
+    vendorName String?
+    location   String?
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+}
+
+model Tender {
+    id          String     @id @default(auto()) @map("_id") @db.ObjectId
+    title       String
+    description String?
+    category    String
+    state       String?
+    cost        Float
+    deadline    DateTime?
+    status      String?    @default("draft")
+    rating      Int?
+    imageUrl    String?
+    companyName String?
+    companyId   String     @db.ObjectId
+    owner       User       @relation("ownedTenders", fields: [companyId], references: [id], onDelete: Cascade)
+    evaluatorId String?    @db.ObjectId
+    evaluator   User?      @relation("evaluatedTenders", fields: [evaluatorId], references: [id], onDelete: Cascade)
+    buyerId     String?    @db.ObjectId
+    buyer       User?      @relation("boughtTenders", fields: [buyerId], references: [id], onDelete: Cascade)
+    bids        Bid[]
+    questions   Question[]
+    document    TenderDocument?
+    documentChecklists DocumentChecklist[]
+    bidCostScenarios BidCostScenario[]
+    purchaseOrders PurchaseOrder[]
+    eligibilityAssessments EligibilityAssessment[]
+    eligibilityRequirementSet EligibilityRequirementSet?
+    createdAt   DateTime   @default(now())
+    updatedAt   DateTime   @updatedAt
+
+    @@index([status, createdAt])
+    @@index([status, category])
+    @@index([status, deadline])
+}
+
+model Notification {
+    id        String   @id @default(auto()) @map("_id") @db.ObjectId
+    body      String
+    type      String?
+    read      Boolean  @default(false)
+    user      User     @relation(fields: [userId], references: [id])
+    userId    String   @db.ObjectId
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+model Question {
+    id        String   @id @default(auto()) @map("_id") @db.ObjectId
+    text      String
+    tender    Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId  String   @db.ObjectId
+    asker     User     @relation(fields: [userId], references: [id])
+    userId    String   @db.ObjectId
+    answers   Answer[]
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+model Answer {
+    id         String   @id @default(auto()) @map("_id") @db.ObjectId
+    text       String
+    question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+    questionId String   @db.ObjectId
+    owner      User     @relation(fields: [userId], references: [id])
+    userId     String   @db.ObjectId
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+}
+
+model TenderDocument {
+    id             String                @id @default(auto()) @map("_id") @db.ObjectId
+    tender         Tender                @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId       String                @unique @db.ObjectId
+    uploadedById   String                @db.ObjectId
+    fileName       String
+    sizeBytes      Int
+    sha256         String
+    pageCount      Int
+    chunkCount     Int                   @default(0)
+    status         String                @default("processing")
+    errorMessage   String?
+    embeddingModel String
+    file           TenderDocumentFile?
+    chunks         TenderDocumentChunk[]
+    createdAt      DateTime              @default(now())
+    updatedAt      DateTime              @updatedAt
+}
+
+model TenderDocumentFile {
+    id         String         @id @default(auto()) @map("_id") @db.ObjectId
+    document   TenderDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+    documentId String         @unique @db.ObjectId
+    data       Bytes
+    createdAt  DateTime       @default(now())
+}
+
+model TenderDocumentChunk {
+    id         String         @id @default(auto()) @map("_id") @db.ObjectId
+    document   TenderDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+    documentId String         @db.ObjectId
+    tenderId   String         @db.ObjectId
+    chunkIndex Int
+    pageStart  Int
+    pageEnd    Int
+    text       String
+    embedding  Float[]
+    createdAt  DateTime       @default(now())
+
+    @@index([documentId, chunkIndex])
+}
+
+// ─── Document Checklist (Explore Tools) ───────────────────────────────────────
+// One checklist per (user, tender). Requirement fields are extracted from the tender PDF
+// through the RAG index; `status` and `notes` belong to the user and are never overwritten
+// by regeneration. Items that disappear from a newer PDF are kept with stale = true.
+
+model DocumentChecklist {
+    id               String                  @id @default(auto()) @map("_id") @db.ObjectId
+    user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    userId           String                  @db.ObjectId
+    tender           Tender                  @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId         String                  @db.ObjectId
+    sourceDocumentId String?                 @db.ObjectId
+    sourceSha256     String?
+    sourceFileName   String?
+    extractionNote   String?
+    generatedAt      DateTime                @default(now())
+    items            DocumentChecklistItem[]
+    createdAt        DateTime                @default(now())
+    updatedAt        DateTime                @updatedAt
+
+    @@unique([userId, tenderId])
+}
+
+model DocumentChecklistItem {
+    id          String            @id @default(auto()) @map("_id") @db.ObjectId
+    checklist   DocumentChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+    checklistId String            @db.ObjectId
+    key         String
+    name        String
+    category    String
+    description String
+    requirement String // mandatory | optional | unclear
+    pageStart   Int?
+    pageEnd     Int?
+    clause      String?
+    evidence    String?
+    status      String            @default("pending") // pending | prepared | not_applicable
+    notes       String            @default("")
+    stale       Boolean           @default(false)
+    createdAt   DateTime          @default(now())
+    updatedAt   DateTime          @updatedAt
+
+    @@unique([checklistId, key])
+}
+
+// ─── Bid Cost Calculator (Explore Tools) ──────────────────────────────────────
+// Saved pricing scenarios, private to one (user, tender). Only the user's INPUTS are stored;
+// every derived figure is recalculated from them, so nothing stale is ever persisted.
+// Money is in ₹ lakhs (same unit as Tender.cost). A null value means "not entered" —
+// it is never replaced by a default or an invented rate.
+
+model BidCostScenario {
+    id              String   @id @default(auto()) @map("_id") @db.ObjectId
+    user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    userId          String   @db.ObjectId
+    tender          Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId        String   @db.ObjectId
+    name            String
+    notes           String   @default("")
+    materialCost    Float?
+    labourCost      Float?
+    transportCost   Float?
+    equipmentCost   Float?
+    otherExpenses   Float?
+    overheadPercent Float?
+    profitPercent   Float?
+    gstPercent      Float?
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+
+    @@index([userId, tenderId])
+}
+
+// ─── Purchase Orders ──────────────────────────────────────────────────────────
+// A PO is raised by the company that owns an awarded tender, addressed to the winning
+// vendor (Tender.buyerId). Line items are embedded; totals are always recomputed server-side.
+
+type PurchaseOrderItem {
+    description  String
+    unit         String?
+    quantity     Float
+    unitPrice    Float
+    gstPercent   Float
+    subtotal     Float
+    gstAmount    Float
+    total        Float
+}
+
+// One goods-received / work-completed record for a PO. `lines` refer to PurchaseOrder.items by index
+// (items cannot change once a PO leaves draft, and deliveries are only allowed after that).
+type PurchaseOrderDeliveryLine {
+    itemIndex Int
+    quantity  Float
+}
+
+model PurchaseOrderDelivery {
+    id              String                      @id @default(auto()) @map("_id") @db.ObjectId
+    purchaseOrder   PurchaseOrder               @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+    purchaseOrderId String                      @db.ObjectId
+    deliveredAt     DateTime
+    notes           String?
+    lines           PurchaseOrderDeliveryLine[]
+    recordedById    String                      @db.ObjectId
+    createdAt       DateTime                    @default(now())
+
+    @@index([purchaseOrderId, deliveredAt])
+}
+
+model PurchaseOrder {
+    id           String              @id @default(auto()) @map("_id") @db.ObjectId
+    poNumber     String              @unique
+    orderType    String              // product | service
+    title        String?
+    status       String              @default("draft") // draft | issued | accepted | in_progress | partially_delivered | completed | cancelled
+    tender       Tender              @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId     String              @db.ObjectId
+    company      User                @relation("poCompany", fields: [companyId], references: [id], onDelete: Cascade)
+    companyId    String              @db.ObjectId
+    vendor       User                @relation("poVendor", fields: [vendorId], references: [id], onDelete: Cascade)
+    vendorId     String              @db.ObjectId
+    items        PurchaseOrderItem[]
+    deliveries   PurchaseOrderDelivery[]
+    subtotal     Float
+    gstTotal     Float
+    total        Float
+    issueDate    DateTime?
+    deliveryDate DateTime?
+    paymentTerms String?
+    notes        String?
+    createdAt    DateTime            @default(now())
+    updatedAt    DateTime            @updatedAt
+
+    @@index([companyId, status])
+    @@index([vendorId, status])
+    @@index([tenderId])
+}
+
+// One counter document per year (id = "po-2026"); used to build PO-2026-000123.
+model PurchaseOrderCounter {
+    id  String @id @map("_id")
+    seq Int    @default(0)
+}
+
+// ─── Tender Eligibility Checker ───────────────────────────────────────────────
+// Requirements are extracted once per tender PDF (shared by every vendor); each vendor keeps one assessment
+// per tender: their own declared profile plus the last saved score/result. The per-requirement comparison is
+// recomputed from profile + requirements whenever it is read.
+
+model EligibilityRequirementSet {
+    id               String   @id @default(auto()) @map("_id") @db.ObjectId
+    tender           Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId         String   @unique @db.ObjectId
+    sourceDocumentId String?  @db.ObjectId
+    sourceSha256     String
+    sourceFileName   String?
+    requirements     Json
+    note             String?
+    extractedAt      DateTime @default(now())
+    createdAt        DateTime @default(now())
+    updatedAt        DateTime @updatedAt
+}
+
+model EligibilityAssessment {
+    id                String    @id @default(auto()) @map("_id") @db.ObjectId
+    user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    userId            String    @db.ObjectId
+    tender            Tender    @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+    tenderId          String    @db.ObjectId
+    profile           Json
+    score             Int?
+    result            String? // eligible | partially_eligible | not_eligible | undetermined
+    requirementsSha   String?
+    evaluatedAt       DateTime?
+    createdAt         DateTime  @default(now())
+    updatedAt         DateTime  @updatedAt
+
+    @@unique([userId, tenderId])
+    @@index([userId, updatedAt])
+}

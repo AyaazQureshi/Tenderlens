@@ -1,0 +1,67 @@
+--- a/backend/prisma/schema.prisma	2026-10-28 04:05:31.000000000 +0000
++++ b/backend/prisma/schema.prisma	2026-10-30 10:40:20.876678649 +0000
+@@ -25,6 +25,7 @@
+     ownedTenders     Tender[]       @relation("ownedTenders")
+     evaluatedTenders Tender[]       @relation("evaluatedTenders")
+     notifications    Notification[]
++    documentChecklists DocumentChecklist[]
+     questions        Question[]
+     answers          Answer[]
+     bidAsCompany     Bid[]          @relation("company")
+@@ -71,6 +72,7 @@
+     bids        Bid[]
+     questions   Question[]
+     document    TenderDocument?
++    documentChecklists DocumentChecklist[]
+     createdAt   DateTime   @default(now())
+     updatedAt   DateTime   @updatedAt
+ 
+@@ -154,3 +156,48 @@
+ 
+     @@index([documentId, chunkIndex])
+ }
++
++// ─── Document Checklist (Explore Tools) ───────────────────────────────────────
++// One checklist per (user, tender). Requirement fields are extracted from the tender PDF
++// through the RAG index; `status` and `notes` belong to the user and are never overwritten
++// by regeneration. Items that disappear from a newer PDF are kept with stale = true.
++
++model DocumentChecklist {
++    id               String                  @id @default(auto()) @map("_id") @db.ObjectId
++    user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
++    userId           String                  @db.ObjectId
++    tender           Tender                  @relation(fields: [tenderId], references: [id], onDelete: Cascade)
++    tenderId         String                  @db.ObjectId
++    sourceDocumentId String?                 @db.ObjectId
++    sourceSha256     String?
++    sourceFileName   String?
++    extractionNote   String?
++    generatedAt      DateTime                @default(now())
++    items            DocumentChecklistItem[]
++    createdAt        DateTime                @default(now())
++    updatedAt        DateTime                @updatedAt
++
++    @@unique([userId, tenderId])
++}
++
++model DocumentChecklistItem {
++    id          String            @id @default(auto()) @map("_id") @db.ObjectId
++    checklist   DocumentChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
++    checklistId String            @db.ObjectId
++    key         String
++    name        String
++    category    String
++    description String
++    requirement String // mandatory | optional | unclear
++    pageStart   Int?
++    pageEnd     Int?
++    clause      String?
++    evidence    String?
++    status      String            @default("pending") // pending | prepared | not_applicable
++    notes       String            @default("")
++    stale       Boolean           @default(false)
++    createdAt   DateTime          @default(now())
++    updatedAt   DateTime          @updatedAt
++
++    @@unique([checklistId, key])
++}

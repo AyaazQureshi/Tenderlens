@@ -1,0 +1,37 @@
+--- a/backend/src/v1/rag/__tests__/testkit.ts	2026-10-26 09:42:48.000000000 +0000
++++ b/backend/src/v1/rag/__tests__/testkit.ts	2026-10-30 10:42:54.676629856 +0000
+@@ -92,6 +92,8 @@
+   tenderDocument: new Table(['tenderId'], () => ({ chunkCount: 0, status: 'processing', errorMessage: null })),
+   tenderDocumentFile: new Table(['documentId']),
+   tenderDocumentChunk: new Table(),
++  documentChecklist: new Table(),
++  documentChecklistItem: new Table(),
+ });
+ export type FakePrisma = ReturnType<typeof createFakePrisma>;
+ 
+@@ -126,6 +128,8 @@
+   failChatWith: number | null;
+   /** Reverse the order of returned embedding items (the client must re-sort by index). */
+   shuffleEmbeddings: boolean;
++  /** When set, replaces the fake chat model's reply (used by the Document Checklist tests). */
++  chatOverride: ((messages: { role: string; content: string }[]) => string) | null;
+   chatCalls(): number;
+ }
+ 
+@@ -159,6 +163,7 @@
+     failEmbeddingsWith: null,
+     failChatWith: null,
+     shuffleEmbeddings: false,
++    chatOverride: null,
+     chatCalls: () => chatCalls,
+     close: () => new Promise((resolve) => server.close(() => resolve())),
+   };
+@@ -193,7 +198,7 @@
+           object: 'chat.completion',
+           created: 0,
+           model: body.model,
+-          choices: [{ index: 0, message: { role: 'assistant', content: fakeChat(body.messages) }, finish_reason: 'stop' }],
++          choices: [{ index: 0, message: { role: 'assistant', content: stub.chatOverride ? stub.chatOverride(body.messages) : fakeChat(body.messages) }, finish_reason: 'stop' }],
+         });
+       }
+       return send(404, { error: { message: 'not found' } });

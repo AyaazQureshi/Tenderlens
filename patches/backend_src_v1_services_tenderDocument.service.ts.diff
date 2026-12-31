@@ -1,0 +1,11 @@
+--- a/backend/src/v1/services/tenderDocument.service.ts	2026-10-29 02:49:42.000000000 +0000
++++ b/backend/src/v1/services/tenderDocument.service.ts	2026-10-30 10:40:20.884289685 +0000
+@@ -45,7 +45,7 @@
+  *   once the tender is public (open/closed/awarded). Drafts and cancelled tenders answer
+  *   404 to outsiders so their existence is not revealed.
+  */
+-const authorizeTender = async (tenderId: string, user: User, access: Access) => {
++export const authorizeTender = async (tenderId: string, user: User, access: Access) => {
+   if (!OBJECT_ID_RE.test(tenderId)) throw new AppError('Tender not found.', 404);
+ 
+   const tender = await prisma.tender.findUnique({

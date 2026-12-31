@@ -1,0 +1,11 @@
+--- a/frontend/src/Components/tools/exploreToolsConfig.js	2026-10-30 06:21:54.000000000 +0000
++++ b/frontend/src/Components/tools/exploreToolsConfig.js	2026-10-30 10:46:34.487489370 +0000
+@@ -27,7 +27,7 @@
+     description:
+       "Get a checklist of the documents a tender requires and track what you have already prepared.",
+     icon: RiFileList3Line,
+-    path: null,
++    path: "/explore-tools/document-checklist",
+   },
+   {
+     id: "tender-comparison",

@@ -1,0 +1,39 @@
+--- a/backend/src/v1/routes/tender.routes.ts	2026-10-28 03:42:58.000000000 +0000
++++ b/backend/src/v1/routes/tender.routes.ts	2026-10-30 10:41:25.703184450 +0000
+@@ -3,6 +3,7 @@
+ import authMiddleware from '../middlewares/auth.middleware';
+ import * as tc from '../controllers/tender.controller';
+ import * as dc from '../controllers/tenderDocument.controller';
++import * as cc from '../controllers/documentChecklist.controller';
+ import { validate } from '../middlewares/validate.middleware';
+ import { uploadSingle } from '../middlewares/upload.middleware';
+ import { uploadPdf } from '../middlewares/uploadPdf.middleware';
+@@ -15,6 +16,7 @@
+   AnswerDto,
+ } from '../dtos/tender.dto';
+ import { AskTenderDto } from '../dtos/tenderDocument.dto';
++import { UpdateChecklistItemDto } from '../dtos/documentChecklist.dto';
+ 
+ const router = Router();
+ 
+@@ -30,6 +32,7 @@
+     message: { success: false, message },
+   });
+ const askLimiter = perUser(60 * 1000, 20, 'Too many questions. Please wait a minute and try again.');
++const checklistGenerateLimiter = perUser(60 * 1000, 5, 'Too many checklist requests. Please wait a minute and try again.');
+ const documentUploadLimiter = perUser(60 * 60 * 1000, 10, 'Too many document uploads. Please try again later.');
+ 
+ // ─── Top-level bid routes (fixed paths BEFORE /:tenderId) ─────────────────────
+@@ -74,6 +77,12 @@
+ router.get('/:tenderId/document/file',   authMiddleware, dc.downloadDocument);
+ router.post('/:tenderId/ask',            authMiddleware, askLimiter, validate(AskTenderDto), dc.askTender);
+ 
++// ─── Explore Tools: Document Checklist (per user + tender) ─────────────────────
++router.get('/:tenderId/document-checklist',                   authMiddleware, cc.getChecklist);
++router.post('/:tenderId/document-checklist/generate',         authMiddleware, checklistGenerateLimiter, cc.generateChecklist);
++router.patch('/:tenderId/document-checklist/items/:itemId',   authMiddleware, validate(UpdateChecklistItemDto), cc.updateItem);
++router.delete('/:tenderId/document-checklist/items/:itemId',  authMiddleware, cc.deleteItem);
++
+ // ─── Bids scoped to a tender ───────────────────────────────────────────────────
+ router.get('/:tenderId/bids',             authMiddleware, tc.getBidsForTender);
+ router.post('/:tenderId/bids',            authMiddleware, validate(CreateBidDto), tc.createBid);
